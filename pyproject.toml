@@ -61,7 +61,7 @@ include = [
 ]
 
 [tool.pytest.ini_options]
-addopts = "-v"
+addopts = "-v -m 'not slow'"
 markers = [
     "slow: skip by default; opt in with -m slow (re-runs full test suite as a subprocess)",
 ]

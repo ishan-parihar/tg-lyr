@@ -1,9 +1,25 @@
 """Shared test fixtures."""
 
 import os
+import sys
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
+
+# The package lives under `src/`, and the editable install's `.pth` adds that
+# directory to `sys.path` — but a `.pth` is processed at interpreter startup,
+# and pytest imports this conftest with its own rootdir handling. So under
+# `uv run pytest` the import below failed with "No module named 'tg_cli'",
+# which broke EVERY test in this directory before collection could finish.
+#
+# The sibling CLI repos do this in their own conftest (`discord-lyr` inserts
+# `parents[1] / "src"`), and doing it here makes the suite independent of
+# whether the interpreter was started with the venv's site-packages already
+# on the path. The stale `__pycache__` from this repo's pre-rename `tg-cli`
+# path made the same failure look like a different one, which is why it
+# survived: the error named a directory that no longer existed.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 # Set env vars before importing
 os.environ.setdefault("TG_API_ID", "0")
