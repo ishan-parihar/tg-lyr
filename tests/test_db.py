@@ -1,6 +1,30 @@
 """Tests for MessageDB — uses temp SQLite, no Telegram dependency."""
 
+import datetime
+from datetime import timedelta, timezone
+
 from conftest import make_msg
+
+
+def msg_today(**overrides) -> dict:
+    """A message that is unambiguously on 'today' in a PINNED zone.
+
+    `get_today(tz_offset_hours=0)` cuts off at UTC midnight, and a message
+    stamped "1 hour ago" is before that cutoff when UTC's own hour is 0 —
+    which is why these two cases failed only between 00:00 and 01:00 local
+    time. Measured 2026-11-07: the suite passes in every local hour except
+    00:00-01:00, where exactly these two `get_today` cases fail.
+
+    The zone is pinned here rather than read from the machine, so the test
+    asserts the same thing at every hour. The instant is clamped to just after
+    the pinned midnight, so the message is always inside today.
+    """
+    now = datetime.datetime.now(timezone.utc)
+    midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    hours = overrides.pop("hours_ago", 1)
+    ts = max(now - timedelta(hours=hours), midnight + timedelta(seconds=1))
+    return make_msg(hours_ago=0, timestamp=ts, **overrides)
+
 
 # ─────────────────────── insert_message ───────────────────────
 
@@ -330,18 +354,35 @@ class TestTimeline:
 
 class TestGetToday:
     def test_today_returns_recent(self, db):
-        # Message from 1 hour ago should be "today"
-        db.insert_message(**make_msg(msg_id=1, hours_ago=1))
+        # A message from 1 hour ago should be "today". The zone is pinned to
+        # UTC (tz_offset_hours=0) and the instant is clamped to today, so the
+        # assertion holds at every hour of the day — without the pin, this
+        # case failed between 00:00 and 01:00 local time.
+        db.insert_message(**msg_today(msg_id=1, hours_ago=1))
         # Message from 48 hours ago should not be "today"
         db.insert_message(**make_msg(msg_id=2, hours_ago=48))
-        results = db.get_today()
+        results = db.get_today(tz_offset_hours=0)
         assert len(results) == 1
 
     def test_today_with_chat_filter(self, db):
-        db.insert_message(**make_msg(chat_id=100, msg_id=1, hours_ago=1))
-        db.insert_message(**make_msg(chat_id=200, msg_id=2, hours_ago=1))
-        results = db.get_today(chat_id=100)
+        db.insert_message(**msg_today(chat_id=100, msg_id=1, hours_ago=1))
+        db.insert_message(**msg_today(chat_id=200, msg_id=2, hours_ago=1))
+        results = db.get_today(chat_id=100, tz_offset_hours=0)
         assert len(results) == 1
+
+    def test_a_message_from_the_previous_local_day_is_not_today(self, db):
+        # The boundary the other two cases used to fall on: a message stamped
+        # one minute BEFORE local midnight belongs to yesterday, whatever the
+        # wall clock says. Pinned to UTC so the assertion is the same at every
+        # hour. Measured 2026-11-07 at UTC-5 (local hour 0): this is the case
+        # that made the other two fail.
+        now = datetime.datetime.now(timezone.utc)
+        midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        yesterday = midnight - timedelta(minutes=1)
+        db.insert_message(**make_msg(msg_id=1, timestamp=yesterday))
+        db.insert_message(**msg_today(msg_id=2, hours_ago=1))
+        results = db.get_today(tz_offset_hours=0)
+        assert [r["msg_id"] for r in results] == [2]
 
 
 # ─────────────────────── daemon edit/delete handlers ───────────────────────

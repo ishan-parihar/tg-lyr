@@ -76,8 +76,11 @@ def make_msg(
     sender_name: str = "Alice",
     content: str = "Hello World",
     hours_ago: float = 0,
+    timestamp: datetime | None = None,
 ):
-    ts = datetime.now(timezone.utc) - timedelta(hours=hours_ago)
+    # `timestamp` overrides the computed instant outright; `hours_ago` is the
+    # usual way to say "N hours before now".
+    ts = timestamp or (datetime.now(timezone.utc) - timedelta(hours=hours_ago))
     return dict(
         chat_id=chat_id,
         chat_name=chat_name,
