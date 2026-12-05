@@ -1,3 +1,8 @@
+---
+verified: "6f4cf37ef750f1d6a8d8df44735d2eae374793f8"
+covers: "src/**"
+---
+
 # Structured Output Schema
 
 `tg-cli` uses a shared agent-friendly envelope for machine-readable output.
